@@ -331,31 +331,82 @@ async fn edits_retry_then_skip_deleted_and_finish_tail() {
     assert!(req[4].starts_with("PATCH /v1/channels/8/messages/21"));
 }
 #[tokio::test]
-async fn short_answers_with_sources_and_notices_stay_in_channel() {
-    for notice in [true, false] {
-        let (base, http) = http::serve(vec![
-            (200, json!({"roles":[]}).to_string()),
-            (200, json!({"id":"20"}).to_string()),
-        ])
-        .await;
-        let r = Reply::new(
-            app(&base),
-            json!({"id":"1","channel_id":"8","guild_id":"7","author":{"id":"1"}}),
-            None,
-            false,
-            false,
-        );
-        let text = if notice {
-            "x".repeat(600)
-        } else {
-            format!(
-                "yes\n\n**Sources**\n1. [{}](<https://a.example/>)",
-                "x".repeat(600)
-            )
-        };
-        r.finish(&text, notice).await.unwrap();
-        assert!(http.await.unwrap()[1].starts_with("POST /v1/channels/8/messages "));
-    }
+async fn notices_stay_in_channel_and_answers_thread_with_typing_status() {
+    // Notices stay inline in the channel even when long.
+    let (base, http) = http::serve(vec![
+        (200, json!({"roles":[]}).to_string()),
+        (200, json!({"id":"20"}).to_string()),
+    ])
+    .await;
+    let r = Reply::new(
+        app(&base),
+        json!({"id":"1","channel_id":"8","guild_id":"7","author":{"id":"1"}}),
+        None,
+        false,
+        false,
+    );
+    r.finish(&"x".repeat(600), true).await.unwrap();
+    assert!(http.await.unwrap()[1].starts_with("POST /v1/channels/8/messages "));
+
+    // Regular answers immediately open a thread with the typing status, then edit to final text without it.
+    let (base, http) = http::serve(vec![
+        (200, json!({"roles":[]}).to_string()),
+        (
+            200,
+            json!({"id":"11","type":11,"guild_id":"7","parent_id":"8","owner_id":"9"}).to_string(),
+        ),
+        (200, json!({"id":"20"}).to_string()),
+        (
+            200,
+            json!({"id":"11","type":11,"guild_id":"7","parent_id":"8","owner_id":"9"}).to_string(),
+        ),
+        (200, json!({"id":"20"}).to_string()),
+    ])
+    .await;
+    let r = Reply::new(
+        app(&base),
+        json!({"id":"11","channel_id":"8","guild_id":"7","content":"hi","author":{"id":"1"}}),
+        None,
+        false,
+        false,
+    );
+    r.render("", slopbot_core::provider::TYPING_STATUS, false, false)
+        .await
+        .unwrap();
+    r.finish("short answer", false).await.unwrap();
+    let reqs = http.await.unwrap();
+    assert!(reqs[1].starts_with("POST /v1/channels/8/messages/11/threads "));
+    assert!(reqs[2].starts_with("POST /v1/channels/11/messages "));
+    assert_eq!(
+        http::body(&reqs[2])["content"],
+        format!("-# {}", slopbot_core::provider::TYPING_STATUS)
+    );
+    assert!(reqs[4].starts_with("PATCH /v1/channels/11/messages/20 "));
+    assert_eq!(http::body(&reqs[4])["content"], "short answer");
+
+    // Setting thread_after_chars = 0 keeps regular answers inline in the channel.
+    let (base, http) = http::serve(vec![
+        (200, json!({"roles":[]}).to_string()),
+        (200, json!({"id":"20"}).to_string()),
+    ])
+    .await;
+    let mut a = app(&base);
+    std::sync::Arc::get_mut(&mut a)
+        .unwrap()
+        .engine
+        .settings
+        .config
+        .replies
+        .thread_after_chars = 0;
+    let r = Reply::new(
+        a,
+        json!({"id":"1","channel_id":"8","guild_id":"7","author":{"id":"1"}}),
+        None,
+        false,
+        false,
+    );
+    r.finish("inline", false).await.unwrap();
+    assert!(http.await.unwrap()[1].starts_with("POST /v1/channels/8/messages "));
 }
 #[tokio::test]
 async fn thread_lookups_coalesce_and_outages_preserve_cache() {
@@ -916,9 +967,12 @@ async fn unavailable_guild_does_not_cancel_dm_or_grant_roles() {
 
 #[tokio::test]
 async fn final_delivery_retries_transient_failure() {
+    let thread = json!({"id":"15","type":11,"guild_id":"7","parent_id":"8","owner_id":"9"});
     let (base, job) = http::serve(vec![
         (408, "{}".into()),
         member(),
+        (200, thread.to_string()),
+        (200, thread.to_string()),
         (200, json!({"id":"99"}).to_string()),
     ])
     .await;
@@ -926,7 +980,7 @@ async fn final_delivery_retries_transient_failure() {
     msg["channel_id"] = json!("8");
     let reply = Reply::new(app(&base), msg, None, false, false);
     assert_eq!(reply.finish("paid", false).await.unwrap(), ["99"]);
-    assert_eq!(http::body(&job.await.unwrap()[2])["content"], "paid");
+    assert_eq!(http::body(&job.await.unwrap()[4])["content"], "paid");
 }
 
 #[tokio::test]

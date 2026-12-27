@@ -314,6 +314,11 @@ pub fn execute(
                     (false, true) => format!("I can read links{via_web}."),
                     (false, false) => "I can't use the web.".into(),
                 };
+                let effort = if c.sends_effort(&t.provider) {
+                    format!(" (effort {})", t.effort)
+                } else {
+                    String::new()
+                };
                 let model_line = if t.provider == "anthropic" {
                     format!(
                         "with Claude (`{}`, effort {}) from Anthropic.",
@@ -321,10 +326,9 @@ pub fn execute(
                     )
                 } else {
                     format!(
-                        "with `{}` (effort {}) via {}.",
+                        "with `{}`{effort} via {}.",
                         t.model,
-                        t.effort,
-                        label(&t.provider)
+                        c.provider_label(&t.provider)
                     )
                 };
                 let mut lines = vec![
@@ -340,7 +344,7 @@ pub fn execute(
                     ));
                     lines.push(format!(
                         "- I only see the reply chain or thread you're in, not the rest of the room. End-to-end encryption (E2EE) ends at SlopBot: decrypted prompts and attachments are sent to {} to write the answer.",
-                        label(&t.provider)
+                        c.provider_label(&t.provider)
                     ));
                     lines.push(format!("- {web}"));
                     lines.push(
@@ -353,7 +357,7 @@ pub fn execute(
                     ));
                     lines.push(format!(
                         "- I only see the reply chain you're in, not the rest of the channel. That chain is sent to {} to write the answer.",
-                        label(&t.provider)
+                        c.provider_label(&t.provider)
                     ));
                     lines.push(format!("- {web}"));
                     lines.push("- Commands: mention me with just `help` or `usage`.".into());
@@ -428,21 +432,23 @@ pub fn execute(
             "status" => {
                 let [calls, cost, input, written, read, search, fetch] = db.stats(&d)?;
                 let prompt = input + written + read;
+                let tier_desc = |t: &crate::config::Tier| {
+                    if c.sends_effort(&t.provider) {
+                        format!(
+                            "`{}` ({}, effort {})",
+                            t.model,
+                            c.provider_label(&t.provider),
+                            t.effort
+                        )
+                    } else {
+                        format!("`{}` ({})", t.model, c.provider_label(&t.provider))
+                    }
+                };
                 let t = s.tier(false, None);
-                let std = format!(
-                    "`{}` ({}, effort {})",
-                    t.model,
-                    label(&t.provider),
-                    t.effort
-                );
+                let std = tier_desc(&t);
                 let pro = if c.pro.enabled {
                     let t = s.tier(true, None);
-                    format!(
-                        "; pro: `{}` ({}, effort {})",
-                        t.model,
-                        label(&t.provider),
-                        t.effort
-                    )
+                    format!("; pro: {}", tier_desc(&t))
                 } else {
                     String::new()
                 };
@@ -583,11 +589,15 @@ pub fn execute(
                     } else {
                         String::new()
                     };
+                    let effort_note = if c.sends_effort(&tier.provider) {
+                        format!(", effort {}", tier.effort)
+                    } else {
+                        String::new()
+                    };
                     lines.push(format!(
-                        "**Pro tier**: `{}` ({}, effort {}{cap_note})",
+                        "**Pro tier**: `{}` ({}{effort_note}{cap_note})",
                         tier.model,
-                        label(&tier.provider),
-                        tier.effort
+                        c.provider_label(&tier.provider),
                     ));
                     lines.push(format!("Users: {}", members("user", &p.pro_users, true)));
                     if !c.matrix {

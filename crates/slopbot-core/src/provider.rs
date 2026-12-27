@@ -24,6 +24,7 @@ pub struct Providers {
     #[cfg(test)]
     pub mock: Option<String>,
 }
+pub const TYPING_STATUS: &str = "SlopBot is typing...";
 #[derive(Default, Clone)]
 pub struct Frame {
     pub text: String,
@@ -91,15 +92,21 @@ impl Providers {
         for name in std::iter::once(&c.model.provider)
             .chain(c.pro.provider.iter().filter(|_| c.pro.enabled))
         {
-            keys.insert(
-                name.clone(),
-                secret(match name.as_str() {
-                    "neuralwatt" => "NEURALWATT_API_KEY",
-                    "lyber" => "LYBER_API_KEY",
-                    "anthropic" => "ANTHROPIC_API_KEY",
-                    _ => "OPENCODE_API_KEY",
-                })?,
-            );
+            if let Some(custom) = c.providers.get(name) {
+                if let Some(env_name) = &custom.api_key_env {
+                    keys.insert(name.clone(), secret(env_name)?);
+                }
+            } else {
+                keys.insert(
+                    name.clone(),
+                    secret(match name.as_str() {
+                        "neuralwatt" => "NEURALWATT_API_KEY",
+                        "lyber" => "LYBER_API_KEY",
+                        "anthropic" => "ANTHROPIC_API_KEY",
+                        _ => "OPENCODE_API_KEY",
+                    })?,
+                );
+            }
         }
         let exa = if c.tools.provider == "exa"
             && (c.tools.web_search.enabled || c.tools.web_fetch.enabled)
@@ -123,8 +130,20 @@ impl Providers {
         }
         url.into()
     }
-    fn request(&self, t: &Tier, session: &str, body: &V) -> reqwest::RequestBuilder {
+    fn request(&self, c: &Config, t: &Tier, session: &str, body: &V) -> reqwest::RequestBuilder {
         let p = t.provider.as_str();
+        if let Some(custom) = c.providers.get(p) {
+            let url = custom.completions_url();
+            let r = self
+                .client
+                .post(self.endpoint(&url))
+                .timeout(timeout(t))
+                .json(body);
+            return match self.keys.get(p) {
+                Some(key) => r.bearer_auth(key),
+                None => r,
+            };
+        }
         let key = &self.keys[p];
         let url = match p {
             "anthropic" => "https://api.anthropic.com/v1/messages",
@@ -167,7 +186,7 @@ impl Providers {
             }
         }
         let mut text = String::new();
-        let nw = matches!(t.provider.as_str(), "neuralwatt" | "lyber");
+        let nw = c.chat_completions(&t.provider);
         let mut pauses = 0;
         let mut reusable = true;
         let checkpoint = if chain.replayed {
@@ -198,9 +217,19 @@ impl Providers {
                 if let Some(reason) = bill.stop_reason() {
                     return incomplete(&mut web, &text, reason);
                 }
+                if retries == 0 && !broken {
+                    tx.send_if_modified(|f| {
+                        if f.text == text && f.status == TYPING_STATUS {
+                            return false;
+                        }
+                        f.text.clone_from(&text);
+                        f.status = TYPING_STATUS.into();
+                        true
+                    });
+                }
                 let r = timeout_at(
                     header_deadline(deadline, Instant::now()),
-                    self.request(t, &chain.session, &body).send(),
+                    self.request(c, t, &chain.session, &body).send(),
                 )
                 .await
                 .ok()
@@ -587,14 +616,19 @@ async fn read(
                 buf.clear();
             }
         }
-        if (!state.text.is_empty() || !state.status.is_empty())
-            && (tx.borrow().status != state.status
-                || last.is_none_or(|t: Instant| t.elapsed() >= Duration::from_millis(250)))
+        let status = if state.status.is_empty() {
+            TYPING_STATUS
+        } else {
+            state.status.as_str()
+        };
+        if tx.borrow().status != status
+            || (!state.text.is_empty()
+                && last.is_none_or(|t: Instant| t.elapsed() >= Duration::from_millis(250)))
         {
             last = Some(Instant::now());
             tx.send_replace(Frame {
                 text: format!("{prefix}{}", state.text),
-                status: state.status.clone(),
+                status: status.into(),
             });
         }
     }

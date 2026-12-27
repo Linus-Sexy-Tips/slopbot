@@ -15,7 +15,7 @@ use slopbot_core::{
     engine::Platform,
     json,
     provider::Frame,
-    render::{cut, plain, split, units},
+    render::{cut, plain, split},
     replay::Chain,
     string,
 };
@@ -187,8 +187,7 @@ impl Reply {
         notice: bool,
     ) -> Result<Vec<String>> {
         let mut out = self.output.lock().await;
-        let limit = self.app.engine.settings.config.replies.thread_after_chars;
-        if out.moving && !notice && units(slopbot_core::render::answer_text(text).trim()) > limit {
+        if out.moving && !notice {
             self.delivery(&out).await?;
             self.move_thread(&mut out).await
         }
@@ -197,11 +196,7 @@ impl Reply {
         } else if !self.can_stream()? {
             return Ok(vec![]);
         }
-        let mut text = if out.moving && !finalized {
-            String::new()
-        } else {
-            text.trim().to_owned()
-        };
+        let mut text = text.trim().to_owned();
         if !status.trim().is_empty() {
             text += &format!("\n-# {status}")
         }
@@ -340,9 +335,9 @@ impl Platform for Reply {
                     dirty = false;
                 }
                 _ = tick.tick() => {
-                    let output = self.output.lock().await;
-                    if output.ids.is_empty() && self.can_stream().unwrap_or(false) {
-                        let path = format!("/channels/{}/typing", output.channel);
+                    let channel = self.output.lock().await.channel.clone();
+                    if self.can_stream().unwrap_or(false) {
+                        let path = format!("/channels/{channel}/typing");
                         let _ = self.app.rest.call(Method::POST, &path, V::Null).await;
                     }
                 }

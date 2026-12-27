@@ -614,7 +614,7 @@ impl Engine {
                 p.finish(
                     &format!(
                         "Sorry, I can't reach {} right now. Please try again in a few minutes.",
-                        commands::label(&t.provider)
+                        c.provider_label(&t.provider)
                     ),
                     true,
                 )

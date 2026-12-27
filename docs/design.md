@@ -10,7 +10,7 @@
 
 The bot leaves unlisted communities by default. Each listed community can restrict channels and grant access to everyone or selected roles. Direct user grants apply across listed communities. One-to-one DMs require direct access. Group DMs have a separate switch.
 
-User and bot-role mentions, replies to the bot, and messages in its threads can start turns. Other bots, webhooks, and system events cannot start a turn. Replies can notify the asker. Text in an answer cannot trigger user, role, or everyone mentions. Long answers can move into a public thread. The adapter splits replies at 4,000 UTF-16 units and reopens code fences across parts.
+User and bot-role mentions, replies to the bot, and messages in its threads can start turns. Other bots, webhooks, and system events cannot start a turn. Replies can notify the asker. Text in an answer cannot trigger user, role, or everyone mentions. Regular answers in community channels start a public thread on the question unless threading is disabled (`replies.thread_after_chars = 0`). Streamed replies show a visible typing or web-tool status line until the final answer replaces it. The adapter splits replies at 4,000 UTF-16 units and reopens code fences across parts.
 
 ## Matrix
 
@@ -30,7 +30,7 @@ Blocked users cannot use grants or admin privileges. Commands that change access
 
 Addressed messages in a room run in order once decrypted. Commands bypass the turn queue. A bounded pool retries missing keys separately. A third active member suspends DM access until the original pair is alone again. A listed room still accepts requests under its room policy. Consecutive messages by one payer in a bot thread wait for three seconds of quiet, up to fifteen seconds. History includes other users' messages and edits only up to the payer's event. SlopBot uses the final version of its own streamed replies. The bot checks access again before generation and delivery.
 
-A long answer starts a native thread on the question. Replies in existing threads stay there. The first streamed event waits until the thread destination is known. Subsequent updates replace that event. The SDK retries rate-limited sends using the server's delay. Typing lasts thirty seconds and refreshes every fifteen seconds. Public read receipts default to off.
+Regular answers start a native thread on the question unless threading is disabled (`replies.thread_after_chars = 0`). Replies in existing threads stay there. Streamed replies post a visible typing or web-tool status line immediately and replace that event as output arrives, clearing the status on finish. The SDK retries rate-limited sends using the server's delay. Typing lasts thirty seconds and refreshes every fifteen seconds. Public read receipts default to off.
 
 The plain body accompanies Markdown rendered with a fixed set of HTML elements. Only HTTP and HTTPS links get an href. Raw HTML stays text. The adapter measures serialized message content, including replacement copies, and reserves space for encryption and event metadata.
 

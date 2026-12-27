@@ -22,6 +22,7 @@ Both binaries read `/config/slopbot.toml` by default. Set `SLOPBOT_CONFIG` to us
 | OpenCode Go or Zen | opencode_api_key | OPENCODE_API_KEY_FILE |
 | Neuralwatt | neuralwatt_api_key | NEURALWATT_API_KEY_FILE |
 | Lyber.ai | lyber_api_key | LYBER_API_KEY_FILE |
+| Custom Chat Completions | per `providers.<name>.api_key_env` | `<api_key_env>_FILE` (omit `api_key_env` for auth-free local servers) |
 | Exa | exa_api_key | EXA_API_KEY_FILE |
 
 Create secrets as the rootless Podman user. Repeat for each key, token, and passphrase. Keep copies in a password manager.

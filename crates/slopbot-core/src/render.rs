@@ -84,10 +84,6 @@ fn unclosed(text: &str) -> Option<&str> {
         .filter(|f| f.end == usize::MAX)
         .map(|f| f.ticks)
 }
-pub fn answer_text(text: &str) -> &str {
-    text.rsplit_once("\n\n**Sources**\n1. [")
-        .map_or(text, |p| p.0)
-}
 pub fn split(s: &str, max: usize) -> Vec<String> {
     let s = s.trim();
     let spans = fences(s);

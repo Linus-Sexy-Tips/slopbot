@@ -41,8 +41,8 @@ pub struct Reply {
     pub(crate) generation: Option<i64>,
     draft: Mutex<Option<Draft>>,
 }
-pub fn auto_thread(notice: bool, threshold: usize, text: &str) -> bool {
-    !notice && threshold > 0 && slopbot_core::render::answer_text(text).chars().count() > threshold
+pub fn auto_thread(notice: bool, threshold: usize) -> bool {
+    !notice && threshold > 0
 }
 pub fn compose(text: &str, status: &str) -> String {
     let text = text.trim();
@@ -54,23 +54,10 @@ pub fn compose(text: &str, status: &str) -> String {
         (false, false) => format!("{text}\n\n*{status}*"),
     }
 }
-pub fn stream_thread(
-    existing: Option<&str>,
-    question: &str,
-    threshold: usize,
-    text: &str,
-    status: &str,
-) -> Option<Option<String>> {
-    if let Some(root) = existing {
-        return Some(Some(root.to_owned()));
-    }
-    if threshold == 0 {
-        return Some(None);
-    }
-    if !status.trim().is_empty() || auto_thread(false, threshold, text) {
-        return Some(Some(question.to_owned()));
-    }
-    None
+pub fn stream_thread(existing: Option<&str>, question: &str, threshold: usize) -> Option<String> {
+    existing
+        .map(str::to_owned)
+        .or_else(|| (threshold > 0).then(|| question.to_owned()))
 }
 impl Reply {
     pub fn new(app: Arc<App>, room: Room, msg: Message, dm: bool, boundary: i64) -> Self {
@@ -134,7 +121,7 @@ impl Reply {
             .await?
             && self.current()?)
     }
-    fn thread(&self, text: &str, notice: bool, draft: Option<&Draft>) -> Option<String> {
+    fn thread(&self, notice: bool, draft: Option<&Draft>) -> Option<String> {
         if let Some(d) = draft {
             return d.thread.clone();
         }
@@ -142,7 +129,7 @@ impl Reply {
         self.msg
             .thread()
             .map(str::to_owned)
-            .or_else(|| auto_thread(notice, threshold, text).then(|| self.msg.id().to_owned()))
+            .or_else(|| auto_thread(notice, threshold).then(|| self.msg.id().to_owned()))
     }
     async fn typing(&self, on: bool) {
         let state = if on {
@@ -173,7 +160,7 @@ impl Reply {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
-        let thread = forced_thread.unwrap_or_else(|| self.thread(text, notice, draft.as_ref()));
+        let thread = forced_thread.unwrap_or_else(|| self.thread(notice, draft.as_ref()));
         let rel = render::relation(self.msg.id(), thread.as_deref());
         let parts = render::parts(text, notice, &rel, draft.as_ref().map(|d| d.id.as_str()))?;
         if partial && parts.len() != 1 {
@@ -283,17 +270,10 @@ impl Platform for Reply {
                         .clone();
                     let threshold = self.app.engine.settings.config.replies.thread_after_chars;
                     let thread = if let Some(d) = draft {
-                        Some(d.thread)
+                        d.thread
                     } else {
-                        stream_thread(
-                            self.msg.thread(),
-                            self.msg.id(),
-                            threshold,
-                            &frame.text,
-                            &frame.status,
-                        )
+                        stream_thread(self.msg.thread(), self.msg.id(), threshold)
                     };
-                    let Some(thread) = thread else { continue };
                     let rendered = compose(&frame.text, &frame.status);
                     if !rendered.is_empty()
                         && rendered != last

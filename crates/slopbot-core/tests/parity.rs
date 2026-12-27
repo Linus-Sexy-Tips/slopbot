@@ -431,9 +431,73 @@ fn token_rates_require_explicit_fallback() {
             json!({"prompt_tokens":1,"completion_tokens":2}),
         ),
         ("lyber", json!({"prompt_tokens":1,"completion_tokens":2})),
+        ("custom", json!({"prompt_tokens":1,"completion_tokens":2})),
     ] {
         assert_eq!(Usage::parse(provider, &usage, None).1, None);
         assert_eq!(Usage::parse(provider, &usage, rates.clone()).1, Some(22));
+    }
+    assert_eq!(
+        Usage::parse(
+            "custom",
+            &json!({"prompt_tokens":1,"completion_tokens":2,"cost":0.000015}),
+            None
+        )
+        .1,
+        Some(15)
+    );
+}
+
+#[test]
+fn custom_providers_validate_and_format_commands() {
+    let s = load(
+        "[model]\nprovider='openrouter'\nname='qwen/qwen3'\n[tools]\nprovider='exa'\n[providers.openrouter]\nurl='https://openrouter.ai/api/v1'\nlabel='OpenRouter'\napi_key_env='OPENROUTER_API_KEY'\n[pro]\nenabled=true\nprovider='local'\nmodel='llama3'\n[providers.local]\nurl='http://127.0.0.1:8080/v1/chat/completions'\nreasoning_effort=true",
+    );
+    assert_eq!(
+        s.config.providers["openrouter"].completions_url(),
+        "https://openrouter.ai/api/v1/chat/completions"
+    );
+    assert_eq!(
+        s.config.providers["local"].completions_url(),
+        "http://127.0.0.1:8080/v1/chat/completions"
+    );
+    let db = Store::open(":memory:").unwrap();
+    let run = |cmd: &str| {
+        execute(
+            &s,
+            &db,
+            "1",
+            &[],
+            Command::Basic(cmd.into()),
+            &slopbot_core::commands::StatusContext::default(),
+        )
+        .unwrap()
+        .text
+    };
+    let help = run("help");
+    assert!(
+        help.contains("`qwen/qwen3` via OpenRouter.") && !help.contains("effort medium"),
+        "{help}"
+    );
+    let status = run("status");
+    assert!(
+        status.contains("`qwen/qwen3` (OpenRouter); pro: `llama3` (local, effort high)"),
+        "{status}"
+    );
+    for bad in [
+        "[providers.anthropic]\nurl='https://example.org/v1'",
+        "[providers.BadName]\nurl='https://example.org/v1'",
+        "[providers.custom]\nurl='http://remote.example/v1'",
+        "[providers.custom]\nurl='https://user@remote.example/v1'",
+        "[providers.custom]\nurl='https://remote.example/v1?x=1'",
+        "[providers.custom]\nurl='https://remote.example/v1'\napi_key_env='sk-sensitive'",
+        "[providers.custom]\nurl='https://remote.example/v1'\nlabel=\"bad\\nlabel\"",
+        "[providers.sensitive]\nurl=123",
+    ] {
+        let err = Settings::parse(&format!("owner_id='1'\n{bad}"), Path::new("."))
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(!err.contains("sensitive"), "{err}");
     }
 }
 #[test]

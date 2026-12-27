@@ -107,7 +107,7 @@ fn chat_messages(system: &str, messages: &[V]) -> Vec<V> {
     out
 }
 pub fn body(c: &Config, t: &Tier, messages: &[V], checkpoint: usize) -> V {
-    let nw = matches!(t.provider.as_str(), "neuralwatt" | "lyber");
+    let nw = c.chat_completions(&t.provider);
     let tools = definitions(c, t, nw);
     let mut b = json!({"model":t.model,"max_tokens":t.max_tokens,"stream":true});
     if !tools.is_empty() {
@@ -116,7 +116,9 @@ pub fn body(c: &Config, t: &Tier, messages: &[V], checkpoint: usize) -> V {
     if nw {
         b["messages"] = json!(chat_messages(&t.system, messages));
         b["stream_options"] = json!({"include_usage":true});
-        b["reasoning_effort"] = json!(t.effort)
+        if c.sends_effort(&t.provider) {
+            b["reasoning_effort"] = json!(t.effort)
+        }
     } else {
         b["thinking"] = json!({"type":"adaptive","display":"omitted"});
         b["output_config"] = json!({"effort":t.effort});

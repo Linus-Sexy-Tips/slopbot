@@ -38,12 +38,19 @@ leave_unlisted = true
 enabled = true                           # owner can always DM
 
 [model]
-provider = "anthropic"                    # "anthropic", "opencode-go", "opencode-zen", "neuralwatt", or "lyber"
+provider = "anthropic"                    # built-in ("anthropic", "opencode-go", "opencode-zen", "neuralwatt", "lyber") or a custom [providers.<name>]
 name = "claude-haiku-5-5"                 # required for non-Anthropic providers (e.g. "deepseek-v4.1-flash")
 effort = "medium"                         # low, medium, high, xhigh, or max
 max_tokens = 8000                         # includes thinking
 system_prompt_file = ""                   # empty = built-in prompt (relative paths resolve from this file)
 personality = ""                          # personality and style section (empty = built-in, `personality set` overrides)
+
+# Custom OpenAI-compatible Chat Completions providers. Reference them by name in model.provider or pro.provider.
+# [providers.openrouter]
+# url = "https://openrouter.ai/api/v1"    # HTTPS (or loopback HTTP); /chat/completions is appended if omitted
+# label = "OpenRouter"                    # optional display name for help, status, and error notices
+# api_key_env = "OPENROUTER_API_KEY"      # optional env var (also supports *_FILE); omit for auth-free local servers
+# reasoning_effort = false                # set true to forward model.effort / pro.effort as reasoning_effort
 
 [tools]
 provider = "anthropic"                    # "anthropic" or "exa" (set "exa" for OpenCode or Neuralwatt with web tools)
@@ -128,7 +135,7 @@ max_request_tokens = 200000
 user_daily_usd = 10.00                    # per pro user per day (overrides above it still apply)
 
 [replies]
-thread_after_chars = 500                  # longer answers (and web-tool replies) move to a thread (0 = never)
+thread_after_chars = 500                  # non-zero = always answer in a thread on the question (0 = never)
 
 [presence]
 status = "online"                         # online, idle, dnd, or invisible

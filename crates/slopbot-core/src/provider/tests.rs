@@ -1262,3 +1262,116 @@ async fn payload_too_large_rebuilds_replay_and_keeps_paused_text() {
     ));
     assert_eq!(job.await.unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn custom_chat_completions_provider_auth_effort_and_cost() {
+    for (with_key, reasoning_effort, suffix) in [
+        (true, false, "/api/v1"),
+        (false, true, "/v1/chat/completions"),
+    ] {
+        let (base, job) = http::serve(vec![(
+            200,
+            r#"data: {"choices":[{"delta":{"content":"hello"},"finish_reason":"stop"}]}
+
+data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":5,"cost":0.000042}}
+
+data: [DONE]
+
+"#
+            .into(),
+        )])
+        .await;
+        let auth_line = if with_key {
+            "api_key_env = 'CUSTOM_KEY'\n"
+        } else {
+            ""
+        };
+        let toml = format!(
+            "owner_id='1'\n[model]\nprovider='custom'\nname='my-model'\n[tools]\nprovider='exa'\n[providers.custom]\nurl='{base}{suffix}'\nlabel='My Host'\n{auth_line}reasoning_effort={reasoning_effort}"
+        );
+        let s = Settings::parse(&toml, Path::new(".")).unwrap();
+        let t = s.tier(false, None);
+        let providers = Providers::with_secrets(&s.config, |name| match name {
+            "CUSTOM_KEY" => Ok("tok".into()),
+            "EXA_API_KEY" => Ok("exa".into()),
+            other => anyhow::bail!("unexpected secret {other}"),
+        })
+        .unwrap();
+        let db = Ledger::default();
+        let result = providers
+            .run(
+                &s.config,
+                &t,
+                &mut chain(),
+                &db,
+                &watch::channel(Frame::default()).0,
+            )
+            .await;
+        assert!(matches!(result, Outcome::Answer(ref a, true) if a == "hello"));
+        let req = &job.await.unwrap()[0];
+        let expected_path = if suffix.ends_with("/chat/completions") {
+            suffix.to_owned()
+        } else {
+            format!("{suffix}/chat/completions")
+        };
+        assert!(req.starts_with(&format!("POST {expected_path} ")), "{req}");
+        assert_eq!(req.contains("authorization: Bearer tok"), with_key, "{req}");
+        let body = http::body(req);
+        assert_eq!(body.get("reasoning_effort").is_some(), reasoning_effort);
+        assert_eq!(*db.0.lock().unwrap(), [Some(42)]);
+    }
+}
+
+#[tokio::test]
+async fn typing_status_wraps_generation_separately_from_tool_calls() {
+    let s = settings();
+    let t = s.tier(false, None);
+    let (url, job) = http::serve(vec![
+        (
+            200,
+            events(
+                json!({"type":"tool_use","name":"web_search","input":{"query":"weather"},"id":"a"}),
+                "tool_use",
+                json!({"output_tokens":2}),
+            ),
+        ),
+        (
+            200,
+            json!({"costDollars":{"total":0.001},"results":[{"url":"https://a.example/","title":"A","highlights":["sunny"]}]}).to_string(),
+        ),
+        (
+            200,
+            events(
+                json!({"type":"text","text":"sunny"}),
+                "end_turn",
+                json!({"output_tokens":2}),
+            ),
+        ),
+    ])
+    .await;
+    let (tx, mut rx) = watch::channel(Frame::default());
+    let seen = tokio::spawn(async move {
+        let mut statuses = vec![];
+        while rx.changed().await.is_ok() {
+            let status = rx.borrow_and_update().status.clone();
+            if statuses.last() != Some(&status) {
+                statuses.push(status);
+            }
+        }
+        statuses
+    });
+    let result = client(url, &t.provider)
+        .run(&s.config, &t, &mut chain(), &Ledger::default(), &tx)
+        .await;
+    drop(tx);
+    assert!(matches!(result, Outcome::Answer(ref a, true) if a.starts_with("sunny")));
+    job.await.unwrap();
+    let statuses = seen.await.unwrap();
+    assert!(
+        statuses.len() >= 3
+            && statuses[0] == TYPING_STATUS
+            && statuses.iter().any(|s| s == "🔎 searching: weather")
+            && statuses.last().map(String::as_str) == Some(TYPING_STATUS),
+        "{statuses:?}"
+    );
+}

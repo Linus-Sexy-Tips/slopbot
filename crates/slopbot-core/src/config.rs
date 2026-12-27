@@ -27,6 +27,7 @@ pub struct Config {
     pub guilds: BTreeMap<String, Guild>,
     pub dms: Dms,
     pub model: Model,
+    pub providers: BTreeMap<String, CustomProvider>,
     pub tools: Tools,
     pub context: Context,
     pub cache: Cache,
@@ -54,6 +55,7 @@ impl Default for Config {
             guilds: Default::default(),
             dms: Default::default(),
             model: Default::default(),
+            providers: Default::default(),
             tools: Default::default(),
             context: Default::default(),
             cache: Default::default(),
@@ -125,6 +127,44 @@ impl Default for Model {
             system_prompt_file: Default::default(),
             personality: Default::default(),
         }
+    }
+}
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CustomProvider {
+    pub url: String,
+    #[serde(default)]
+    pub label: Option<String>,
+    #[serde(default)]
+    pub api_key_env: Option<String>,
+    #[serde(default)]
+    pub reasoning_effort: bool,
+}
+impl CustomProvider {
+    pub fn completions_url(&self) -> String {
+        let base = self.url.trim_end_matches('/');
+        if base.ends_with("/chat/completions") {
+            base.into()
+        } else {
+            format!("{base}/chat/completions")
+        }
+    }
+}
+impl Config {
+    pub fn chat_completions(&self, provider: &str) -> bool {
+        matches!(provider, "neuralwatt" | "lyber") || self.providers.contains_key(provider)
+    }
+    pub fn sends_effort(&self, provider: &str) -> bool {
+        self.providers
+            .get(provider)
+            .is_none_or(|p| p.reasoning_effort)
+    }
+    pub fn provider_label<'a>(&'a self, provider: &'a str) -> &'a str {
+        self.providers
+            .get(provider)
+            .and_then(|p| p.label.as_deref())
+            .map(str::trim)
+            .unwrap_or_else(|| crate::commands::label(provider))
     }
 }
 #[derive(Clone, Deserialize, Serialize)]
@@ -435,8 +475,9 @@ pub fn decode<T: serde::de::DeserializeOwned>(value: toml::Value, prefix: &str) 
                     if !path.is_empty() {
                         path.push('.');
                     }
-                    // Dynamic price keys are model IDs, not schema fields.
+                    // Dynamic price and custom provider keys are user-chosen IDs, not schema fields.
                     if path != "prices."
+                        && path != "providers."
                         && (path != "guilds." || id(key))
                         && key.len() <= 128
                         && key
@@ -722,6 +763,56 @@ impl Settings {
                 )?;
             }
         }
+        for (name, p) in &c.providers {
+            ensure!(
+                (1..=64).contains(&name.len())
+                    && name.as_bytes()[0].is_ascii_lowercase()
+                    && name.bytes().all(|b| b.is_ascii_lowercase()
+                        || b.is_ascii_digit()
+                        || matches!(b, b'-' | b'_'))
+                    && !matches!(
+                        name.as_str(),
+                        "anthropic"
+                            | "opencode-go"
+                            | "opencode-zen"
+                            | "neuralwatt"
+                            | "lyber"
+                            | "exa"
+                    ),
+                "providers: invalid or reserved provider name"
+            );
+            let url = Url::parse(&p.url).context("providers.url: invalid URL")?;
+            ensure!(
+                (url.scheme() == "https"
+                    || (url.scheme() == "http"
+                        && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))))
+                    && url.host().is_some()
+                    && url.username().is_empty()
+                    && url.password().is_none()
+                    && !p.url.contains('@')
+                    && !p.url.contains(['?', '#']),
+                "providers.url: expected HTTPS URL (or loopback HTTP) without query or fragment"
+            );
+            if let Some(label) = &p.label {
+                let trimmed = label.trim();
+                ensure!(
+                    !trimmed.is_empty()
+                        && label.len() <= 64
+                        && !label.chars().any(char::is_control),
+                    "providers.label: expected 1 to 64 printable bytes"
+                );
+            }
+            if let Some(env_name) = &p.api_key_env {
+                ensure!(
+                    (1..=64).contains(&env_name.len())
+                        && env_name.as_bytes()[0].is_ascii_uppercase()
+                        && env_name
+                            .bytes()
+                            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_'),
+                    "providers.api_key_env: expected uppercase environment variable name"
+                );
+            }
+        }
         let m = &mut c.model;
         let p = &mut c.pro;
         let pp = p.provider.get_or_insert(m.provider.clone());
@@ -761,7 +852,7 @@ impl Settings {
                 matches!(
                     provider.as_str(),
                     "anthropic" | "opencode-go" | "opencode-zen" | "neuralwatt" | "lyber"
-                ),
+                ) || c.providers.contains_key(provider),
                 "{tier}.provider: unsupported provider"
             );
             ensure!(
@@ -910,6 +1001,7 @@ impl Settings {
         let fingerprint = hex::encode(Sha256::digest(
             serde_json::to_vec(&(
                 &provider,
+                c.providers.get(&provider),
                 &model,
                 &effort,
                 max_tokens,

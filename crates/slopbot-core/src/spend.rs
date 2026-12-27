@@ -130,19 +130,21 @@ fn n(v: &V) -> i64 {
 impl Usage {
     pub fn parse(provider: &str, u: &V, prices: Option<Prices>) -> (Self, Option<i64>) {
         let mut a = Self::default();
-        if matches!(provider, "neuralwatt" | "lyber") {
+        if !matches!(provider, "anthropic" | "opencode-go" | "opencode-zen") {
             let p = n(&u["prompt_tokens"]);
             a.read = n(&u["prompt_tokens_details"]["cached_tokens"]).min(p);
             a.short = n(&u["prompt_tokens_details"]["created_cache_tokens"]).min(p - a.read);
             a.input = p - a.read - a.short;
             a.output = n(&u["completion_tokens"]);
-            let cost = micros(&u["request_cost_usd"], &V::Null).or_else(|| {
-                if u["prompt_tokens"].is_u64() && u["completion_tokens"].is_u64() {
-                    a.price(prices?)
-                } else {
-                    None
-                }
-            });
+            let cost = micros(&u["request_cost_usd"], &V::Null)
+                .or_else(|| micros(&u["cost"], &V::Null))
+                .or_else(|| {
+                    if u["prompt_tokens"].is_u64() && u["completion_tokens"].is_u64() {
+                        a.price(prices?)
+                    } else {
+                        None
+                    }
+                });
             return (a, cost);
         }
         let t = &u["opencode"]["tokens"];

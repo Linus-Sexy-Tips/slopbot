@@ -690,35 +690,30 @@ fn tables_and_list_start() {
 #[tokio::test]
 async fn stream_timer_and_auto_thread_rules() {
     use crate::reply::{auto_thread, compose, stream_thread};
-    assert!(!auto_thread(true, 3, "long"));
-    assert!(!auto_thread(
-        false,
-        3,
-        "yes\n\n**Sources**\n1. [long](<https://example.org/>)"
-    ));
-    assert!(auto_thread(false, 3, "long"));
-    assert!(!auto_thread(false, 0, "long"));
+    assert!(!auto_thread(true, 500));
+    assert!(auto_thread(false, 500));
+    assert!(!auto_thread(false, 0));
     assert_eq!(compose("", ""), "");
+    assert_eq!(
+        compose("", slopbot_core::provider::TYPING_STATUS),
+        "*SlopBot is typing...*"
+    );
     assert_eq!(compose("", "🔎 searching: test"), "*🔎 searching: test*");
     assert_eq!(compose("answer", ""), "answer");
+    assert_eq!(
+        compose("answer", slopbot_core::provider::TYPING_STATUS),
+        "answer\n\n*SlopBot is typing...*"
+    );
     assert_eq!(
         compose("answer", "📄 reading: example.org"),
         "answer\n\n*📄 reading: example.org*"
     );
     assert_eq!(
-        stream_thread(Some("$root"), "$q", 500, "", ""),
-        Some(Some("$root".into()))
+        stream_thread(Some("$root"), "$q", 500),
+        Some("$root".into())
     );
-    assert_eq!(stream_thread(None, "$q", 0, "hi", ""), Some(None));
-    assert_eq!(stream_thread(None, "$q", 500, "hi", ""), None);
-    assert_eq!(
-        stream_thread(None, "$q", 500, "", "🔎 searching: test"),
-        Some(Some("$q".into()))
-    );
-    assert_eq!(
-        stream_thread(None, "$q", 3, "long", ""),
-        Some(Some("$q".into()))
-    );
+    assert_eq!(stream_thread(None, "$q", 0), None);
+    assert_eq!(stream_thread(None, "$q", 500), Some("$q".into()));
 }
 #[allow(dead_code)]
 #[path = "../../../tests/http.rs"]
