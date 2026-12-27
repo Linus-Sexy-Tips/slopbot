@@ -4,11 +4,7 @@ use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
     Room,
     ruma::{
-        EventId, UserId,
-        api::client::{
-            receipt::create_receipt::v3::ReceiptType,
-            typing::create_typing_event::v3::{Request, Typing, TypingInfo},
-        },
+        EventId, UserId, api::client::receipt::create_receipt::v3::ReceiptType,
         events::receipt::ReceiptThread,
     },
 };
@@ -24,7 +20,7 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-use tokio::{sync::watch, time::interval};
+use tokio::sync::watch;
 
 #[derive(Clone)]
 struct Draft {
@@ -131,22 +127,6 @@ impl Reply {
             .map(str::to_owned)
             .or_else(|| auto_thread(notice, threshold).then(|| self.msg.id().to_owned()))
     }
-    async fn typing(&self, on: bool) {
-        let state = if on {
-            Typing::Yes(TypingInfo::new(Duration::from_secs(30)))
-        } else {
-            Typing::No
-        };
-        let _ = self
-            .app
-            .client
-            .send(Request::new(
-                self.room.own_user_id().into(),
-                self.room.room_id().into(),
-                state,
-            ))
-            .await;
-    }
     async fn post(
         &self,
         text: &str,
@@ -242,7 +222,6 @@ impl Platform for Reply {
         self.build(t, replay).await
     }
     async fn stream(&self, mut rx: watch::Receiver<Frame>) {
-        let mut typing = interval(Duration::from_secs(15));
         let cadence = Duration::from_millis(self.app.config.edit_interval_ms);
         let mut last = String::new();
         let mut last_edit: Option<tokio::time::Instant> = None;
@@ -259,7 +238,6 @@ impl Platform for Reply {
                         armed = true;
                     }
                 }
-                _ = typing.tick() => self.typing(true).await,
                 _ = &mut sleep, if armed => {
                     armed = false;
                     let frame = rx.borrow_and_update().clone();
@@ -286,7 +264,6 @@ impl Platform for Reply {
                 }
             }
         }
-        self.typing(false).await;
     }
     async fn finish(&self, text: &str, notice: bool) -> Result<Vec<String>> {
         let ids = self.post(text, notice, false, None).await?;

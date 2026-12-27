@@ -319,7 +319,6 @@ impl Platform for Reply {
         self.build(tier, replay).await
     }
     async fn stream(&self, mut rx: watch::Receiver<Frame>) {
-        let mut tick = tokio::time::interval(Duration::from_secs(8));
         let mut edit = tokio::time::interval(Duration::from_millis(1500));
         edit.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut dirty = false;
@@ -333,13 +332,6 @@ impl Platform for Reply {
                     let f = rx.borrow_and_update().clone();
                     let _ = self.render(&f.text, &f.status, false, false).await;
                     dirty = false;
-                }
-                _ = tick.tick() => {
-                    let channel = self.output.lock().await.channel.clone();
-                    if self.can_stream().unwrap_or(false) {
-                        let path = format!("/channels/{channel}/typing");
-                        let _ = self.app.rest.call(Method::POST, &path, V::Null).await;
-                    }
                 }
             }
         }

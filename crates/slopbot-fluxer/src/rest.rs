@@ -171,7 +171,7 @@ impl Rest {
             }
             ensure!(rates.reset.len() < 20000, "too many rate buckets");
             rates.routes.insert(route.clone(), bucket.clone());
-            if status.as_u16() == 429 && limits < 3 && !path.ends_with("/typing") {
+            if status.as_u16() == 429 && limits < 3 {
                 let wait = seconds(
                     v["retry_after"]
                         .as_str()
