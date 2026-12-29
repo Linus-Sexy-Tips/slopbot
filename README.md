@@ -1,4 +1,8 @@
-# SlopBot
+<p align="center">
+  <img src="docs/icon/slopbot-icon.png" alt="SlopBot icon" width="128" height="128">
+</p>
+
+<h1 align="center">SlopBot</h1>
 
 SlopBot answers questions on [Fluxer](https://fluxer.app) and [Matrix](https://matrix.org). Each Rust binary runs independently and has its own config, secrets, access rules, and SQLite ledger.
 
