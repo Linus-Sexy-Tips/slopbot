@@ -2,7 +2,7 @@
 
 ## Reporting
 
-Report vulnerabilities privately in the repository's **Security** tab under **Report a vulnerability** ([direct link](https://github.com/Linus-Sexy-Tips/slopbot/security/advisories/new)).
+Report vulnerabilities privately in the repository's **Security** tab under **Report a vulnerability** ([direct link](https://github.com/slop2slop/slopbot/security/advisories/new)).
 
 Include what you found, how to reproduce it, the version or image digest, and the impact. Expect a first reply within a day. The advisory is published with the fix and credits the reporter unless they decline.
 

@@ -4,11 +4,11 @@ Use a separate container, data volume, and config directory for each platform. B
 
 ## Image verification
 
-Choose the amd64 or arm64 image by its multi-architecture digest from the [release](https://github.com/Linus-Sexy-Tips/slopbot/releases). The release includes four SPDX software bills of materials, one for each image (Fluxer and Matrix) on each architecture (amd64 and arm64). Run its exact verification commands before pulling either image. For example, set `IMAGE` to the full image reference ending in `@sha256:…` and `TAG` to the release tag.
+Choose the amd64 or arm64 image by its multi-architecture digest from the [release](https://github.com/slop2slop/slopbot/releases). The release includes four SPDX software bills of materials, one for each image (Fluxer and Matrix) on each architecture (amd64 and arm64). Run its exact verification commands before pulling either image. For example, set `IMAGE` to the full image reference ending in `@sha256:…` and `TAG` to the release tag.
 
 ```sh
-cosign verify "$IMAGE" --certificate-identity "https://github.com/Linus-Sexy-Tips/slopbot/.github/workflows/release.yml@refs/tags/$TAG" --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify "oci://$IMAGE" --repo Linus-Sexy-Tips/slopbot
+cosign verify "$IMAGE" --certificate-identity "https://github.com/slop2slop/slopbot/.github/workflows/release.yml@refs/tags/$TAG" --certificate-oidc-issuer https://token.actions.githubusercontent.com
+gh attestation verify "oci://$IMAGE" --repo slop2slop/slopbot
 podman pull "$IMAGE"
 ```
 
@@ -49,7 +49,7 @@ Description=SlopBot for Fluxer
 
 [Container]
 ContainerName=slopbot-fluxer
-Image=ghcr.io/linus-sexy-tips/slopbot-fluxer@sha256:<digest>
+Image=ghcr.io/slop2slop/slopbot-fluxer@sha256:<digest>
 Volume=slopbot-fluxer-data:/data
 Volume=%h/slopbot-fluxer/config:/config:ro,Z
 Secret=fluxer_bot_token,target=/run/slopbot/fluxer_bot_token,uid=65532,gid=65532,mode=0400
@@ -83,7 +83,7 @@ Stop the old service and back up the config and the entire data volume. Keep the
 Rename `clanker.db` to `slopbot.db` in the volume before the first start.
 If SQLite left any `-wal`, `-shm`, or `-journal` files, rename them to match the new database name.
 
-Mount the existing config at `/config/slopbot.toml` and update `source_url` to point to the new repository or your fork. Update the secret targets and matching file variables to use `/run/slopbot/`. Use the verified `ghcr.io/linus-sexy-tips/slopbot-fluxer` digest and the JSON array above to run `/app/slopbot-fluxer --healthcheck` without a shell.
+Mount the existing config at `/config/slopbot.toml` and update `source_url` to point to the new repository or your fork. Update the secret targets and matching file variables to use `/run/slopbot/`. Use the verified `ghcr.io/slop2slop/slopbot-fluxer` digest and the JSON array above to run `/app/slopbot-fluxer --healthcheck` without a shell.
 
 ## Matrix
 
@@ -133,7 +133,7 @@ Description=SlopBot for Matrix
 
 [Container]
 ContainerName=slopbot-matrix
-Image=ghcr.io/linus-sexy-tips/slopbot-matrix@sha256:<digest>
+Image=ghcr.io/slop2slop/slopbot-matrix@sha256:<digest>
 Volume=slopbot-matrix-data:/data
 Volume=%h/slopbot-matrix/config:/config:ro,Z
 Secret=matrix_access_token,target=/run/slopbot/matrix_access_token,uid=65532,gid=65532,mode=0400

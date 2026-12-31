@@ -17,7 +17,7 @@ allow_private_media = false             # allow private IPs only on the configur
 # gateway_url = "wss://gateway.fluxer.app"  # normally discovered from the API
 timezone = "UTC"                          # IANA zone for caps and timestamps, e.g. "America/Vancouver"
 data_dir = "/data"                        # ledger and heartbeat (relative paths resolve from the working directory)
-source_url = "https://github.com/Linus-Sexy-Tips/slopbot"  # AGPL: point this at your fork if you change the code
+source_url = "https://github.com/slop2slop/slopbot"  # AGPL: point this at your fork if you change the code
 
 [access]
 users = []                                # example: ["1234567890"], allowed wherever the bot answers

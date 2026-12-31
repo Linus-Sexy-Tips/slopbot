@@ -8,8 +8,8 @@ SlopBot answers questions on [Fluxer](https://fluxer.app) and [Matrix](https://m
 
 | Platform | Image | Example config |
 | --- | --- | --- |
-| Fluxer | ghcr.io/linus-sexy-tips/slopbot-fluxer | [slopbot-fluxer.example.toml](slopbot-fluxer.example.toml) |
-| Matrix | ghcr.io/linus-sexy-tips/slopbot-matrix | [slopbot-matrix.example.toml](slopbot-matrix.example.toml) |
+| Fluxer | ghcr.io/slop2slop/slopbot-fluxer | [slopbot-fluxer.example.toml](slopbot-fluxer.example.toml) |
+| Matrix | ghcr.io/slop2slop/slopbot-matrix | [slopbot-matrix.example.toml](slopbot-matrix.example.toml) |
 
 See [deployment](docs/deploy.md) for signed images, Podman Quadlets, and Matrix device setup. Both images run on Linux amd64 and arm64.
 

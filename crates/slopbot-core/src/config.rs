@@ -50,7 +50,7 @@ impl Default for Config {
             gateway_url: Default::default(),
             timezone: "UTC".into(),
             data_dir: "/data".into(),
-            source_url: "https://github.com/Linus-Sexy-Tips/slopbot".into(),
+            source_url: "https://github.com/slop2slop/slopbot".into(),
             access: Default::default(),
             guilds: Default::default(),
             dms: Default::default(),

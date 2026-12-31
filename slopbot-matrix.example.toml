@@ -4,7 +4,7 @@
 # provider key files for the active tiers, as described in docs/deploy.md.
 timezone = "UTC"
 data_dir = "/data"
-source_url = "https://github.com/Linus-Sexy-Tips/slopbot"
+source_url = "https://github.com/slop2slop/slopbot"
 
 [matrix]
 homeserver_url = "https://matrix.example.org"

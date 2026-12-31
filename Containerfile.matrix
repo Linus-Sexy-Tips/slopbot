@@ -7,7 +7,7 @@ COPY crates ./crates
 RUN cargo auditable build --locked --release --bin slopbot-matrix && mkdir -p /out/data/matrix && chmod 0700 /out/data /out/data/matrix
 
 FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
-LABEL org.opencontainers.image.source="https://github.com/Linus-Sexy-Tips/slopbot" \
+LABEL org.opencontainers.image.source="https://github.com/slop2slop/slopbot" \
       org.opencontainers.image.title="SlopBot Matrix" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
 WORKDIR /app
