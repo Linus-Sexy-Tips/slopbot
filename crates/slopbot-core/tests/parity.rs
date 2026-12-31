@@ -34,10 +34,7 @@ fn example_and_defaults() {
     assert!(b.config.limits.enabled);
     assert_eq!(b.heartbeat, Path::new("/data/heartbeat"));
     assert_eq!(b.config.presence.custom_status, "Mention SlopBot to ask");
-    assert_eq!(
-        b.config.source_url,
-        "https://github.com/slop2slop/slopbot"
-    );
+    assert_eq!(b.config.source_url, "https://github.com/slop2slop/slopbot");
     assert_eq!(a.config.source_url, b.config.source_url);
     assert!(b.base.starts_with("You are SlopBot,"));
 }
